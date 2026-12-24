@@ -1,4 +1,5 @@
 // Proposed replacement for projects/rain-one/index.js in DefiLlama/DefiLlama-Adapters.
+// Based on their file; the original code remains theirs and is not covered by this repository's MIT license.
 // It adds the third factory. Everything about the first two is unchanged.
 const { sumTokens2 } = require('../helper/unwrapLPs')
 const { getLogs } = require('../helper/cache/getLogs')

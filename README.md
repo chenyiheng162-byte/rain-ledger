@@ -63,4 +63,4 @@ const { markets } = await snapshot({ rpc: createRpc() });
 - The newer ABI was taken from the live app's public JavaScript because it is not in the npm package.
 - Public RPC nodes drop old state quickly, so each factory is read at its own recent block.
 
-Independent project, not affiliated with Rain. Written with AI assistance. MIT license.
+Independent project, not affiliated with Rain. Written with AI assistance. MIT license, except `defillama/index.js`: it is a modified copy of the adapter in [DefiLlama/DefiLlama-Adapters](https://github.com/DefiLlama/DefiLlama-Adapters), and the original code in it remains theirs.
