@@ -1,6 +1,7 @@
 // Event topics and 4-byte selectors are keccak-256 hashes of the signatures in
 // the comments. Generation 3 is the factory the live app at rain.trade uses.
-// Generation 2 is the one @buidlrrr/rain-sdk 2.0.0 ships with.
+// Generation 2 is the one @buidlrrr/rain-sdk 2.0.0 ships with. Generation 1 is the
+// first factory. A trailing `true` marks a view that some of its early pools lack.
 export const MULTICALL3 = '0xcA11bde05977b3631167028862bE2a173976CA11';
 // PoolTokenSet(address,address,uint256,string,string), same on both factories
 export const POOL_TOKEN_SET = '0x6b7553f0ac45ab68fff6c896bb192b7c9c3f4686fd11688103a66c9f8e0e4089';
@@ -18,23 +19,42 @@ const COMMON = [
   ['resolverIsAI', 'c29526ce', 'bool'],
 ];
 
+// PoolCreated(address,address,string)
+const POOL_CREATED = '0x497623963d38fe124cbfd29097a076d20afd5f5c879d864c597b14ed16a70e55';
+const SINGLE_RESULT = [
+  ['poolFinalized', '5c66edc8', 'bool'],
+  ['winner', 'dfbf53ae', 'uint'],
+  ['allFunds', 'd254baa6', 'uint'],
+  ['resolver', '04f3bcec', 'address'],
+];
+const lacking = ['baseTokenDecimals', 'resolverIsAI'];
+
 export const GENERATIONS = [
+  {
+    generation: 1,
+    factory: '0xccCB3C03D9355B01883779EF15C1Be09cf3623F1',
+    fromBlock: 307_025_521,
+    created: POOL_CREATED,
+    marketViews: [
+      ...COMMON.map((v) => (lacking.includes(v[0]) ? [...v, true] : v)),
+      ...SINGLE_RESULT,
+      ['isDisputed', '0335729e', 'bool', true],
+      ['isAppealed', '66b414a8', 'bool', true],
+    ],
+    questionViews: null, // the whole market has one result
+  },
   {
     generation: 2,
     factory: '0xA8640B62D755e42C9ed6A86d0fc65CE09e31F264',
     fromBlock: 446_000_000,
-    created: '0x497623963d38fe124cbfd29097a076d20afd5f5c879d864c597b14ed16a70e55', // PoolCreated(address,address,string)
+    created: POOL_CREATED,
     marketViews: [
       ...COMMON,
-      ['poolState', '641ad8a9', 'uint'],
-      ['poolFinalized', '5c66edc8', 'bool'],
-      ['winner', 'dfbf53ae', 'uint'],
-      ['allFunds', 'd254baa6', 'uint'],
+      ...SINGLE_RESULT,
       ['isDisputed', '0335729e', 'bool'],
       ['isAppealed', '66b414a8', 'bool'],
-      ['resolver', '04f3bcec', 'address'],
     ],
-    questionViews: null, // the whole market has one result
+    questionViews: null,
   },
   {
     generation: 3,

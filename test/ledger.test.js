@@ -96,8 +96,10 @@ test('end times are compared only while a question is open', () => {
   assert.deepEqual(checkRules({}, market('resolved')), ['option-count-differs', 'almost-no-rules-text']);
 });
 
+const generation = (n) => GENERATIONS.find((g) => g.generation === n);
+
 function fakeChain({ isPublic = 1, staleOnce = false } = {}) {
-  const gen = GENERATIONS[1];
+  const gen = generation(3);
   const pool = '0x' + 'ab'.repeat(20);
   const market = { numberOfOptions: 3, startTime: 1000, endTime: 5000, oracleEndTime: 100, isPublic, baseToken: 5, baseTokenDecimals: 1_000_000, resolverIsAI: 1 };
   const question = (n) => ({ endTime: 5000, finalized: n === 1 ? 1 : 0, winner: n === 1 ? 2 : 0, funds: n * 1_000_000, disputed: 0, appealed: 0, resolver: 9 });
@@ -141,10 +143,41 @@ test('a snapshot joins events, contract state and verified rules', async () => {
 
 test('text of private markets is not republished', async () => {
   const { rpc, gen } = fakeChain({ isPublic: 0 });
-  const snap = await snapshot({ rpc, generations: [gen], gateways: ['https://gw'], fetchImpl: async () => ok(block) });
+  const snap = await snapshot({ rpc, generations: [gen], gateways: ['https://gw'], fetchImpl: async () => assert.fail('must not fetch private rules') });
   assert.equal(snap.markets[0].public, false);
+  assert.equal(snap.markets[0].rules, 'private');
+  assert.equal('uri' in snap.markets[0], false);
   assert.equal('question' in snap.markets[0], false);
   assert.equal('description' in snap.markets[0], false);
+});
+
+test('rules that do not fit in the time budget are marked, not guessed', async () => {
+  const { rpc, gen } = fakeChain();
+  const snap = await snapshot({ rpc, generations: [gen], gateways: ['https://gw'], rulesBudgetMs: 0, fetchImpl: async () => assert.fail('no time left') });
+  assert.equal(snap.markets[0].rules, 'not-fetched-yet');
+  assert.equal(snap.markets[0].questions.length, 3);
+});
+
+test('early first-factory pools that lack some views are still read', async () => {
+  const gen = generation(1);
+  const pools = ['0x' + 'a1'.repeat(20), '0x' + 'a2'.repeat(20)];
+  const values = { numberOfOptions: 2, startTime: 1000, endTime: 5000, oracleEndTime: 100, isPublic: 1, baseToken: 5, baseTokenDecimals: 1_000_000, resolverIsAI: 1, poolFinalized: 0, winner: 0, allFunds: 2_500_000, resolver: 9, isDisputed: 0, isAppealed: 0 };
+  const optional = gen.marketViews.filter((v) => v[3]).map(([name]) => name);
+  assert.deepEqual(optional.sort(), ['baseTokenDecimals', 'isAppealed', 'isDisputed', 'resolverIsAI']);
+  const views = (early) => gen.marketViews.map(([name]) => (early && optional.includes(name) ? null : w(values[name])));
+  const rpc = async (method, params) => {
+    if (method === 'eth_blockNumber') return '0x' + gen.fromBlock.toString(16);
+    if (method === 'eth_getBlockByNumber') return { number: '0x' + gen.fromBlock.toString(16), timestamp: '0x' + (5200).toString(16) };
+    if (method === 'eth_getLogs') {
+      if (params[0].topics[0] === gen.created) return pools.map((p) => ({ topics: [gen.created, topic(p), topic('0x09')], data: '0x' + w(32) + text(fixture.cid), blockNumber: '0x1' }));
+      return [{ topics: [POOL_TOKEN_SET, topic(pools[1]), topic('0x05')], data: '0x' + w(6) + w(96) + w(160) + text('Dollar') + text('USD') }];
+    }
+    if (params[0].data.includes(BALANCE_OF)) return reply([w(0), w(0)]);
+    return reply([...views(true), ...views(false)]);
+  };
+  const snap = await snapshot({ rpc, generations: [gen], gateways: [], rulesBudgetMs: 0 });
+  assert.equal(snap.summary.unreadable, 0);
+  assert.deepEqual(snap.markets.map((m) => [m.token, m.resolverIsAI, m.questions[0].funds, m.questions[0].status]), [['USD', null, '2.5', 'overdue'], ['USD', true, '2.5', 'overdue']]);
 });
 
 test('CSV cells cannot start a spreadsheet formula', () => {

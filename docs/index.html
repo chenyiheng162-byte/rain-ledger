@@ -39,7 +39,7 @@ details p{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0;font-size:.87
 <body>
 <main>
 <h1>Which Rain markets are still waiting for a result?</h1>
-<p>Rain is a prediction market protocol on Arbitrum. This page reads every market from its two latest factory contracts, fetches the published rules from IPFS and checks their hash. Nothing here comes from Rain's own API.</p>
+<p>Rain is a prediction market protocol on Arbitrum. This page reads every market from all three of its factory contracts, fetches the published rules of public markets from IPFS and checks their hash. Nothing here comes from Rain's own API.</p>
 <p class="dim" id="when" role="status">Loading the snapshot…</p>
 <dl id="stats"></dl>
 <form id="f">
@@ -74,13 +74,13 @@ function render() {
     d.append(el('summary', r.title));
     if (r.option) first.append(el('div', `Option ${r.option}: ${r.optionText}`, 'dim'));
     for (const f of r.m.flags ?? []) d.append(el('p', flagText[f] ?? f));
-    d.append(el('p', r.m.rules === 'verified' ? r.m.description || 'No rules text was published.' : `Rules could not be verified (${r.m.rules}).`));
+    d.append(el('p', r.m.rules === 'verified' ? r.m.description || 'No rules text was published.' : r.m.rules === 'not-fetched-yet' ? 'Rules not fetched yet. The next daily run continues.' : `Rules could not be verified (${r.m.rules}).`));
     const a = el('a', r.m.pool); a.href = `https://arbiscan.io/address/${r.m.pool}`; d.append(a);
     first.prepend(d);
     const days = Math.floor((taken - r.deadline) / 86400);
     const st = el('td', names[r.status] ?? r.status, r.status.startsWith('resolved') ? 'resolved' : r.status);
     if (r.status === 'overdue') st.append(el('div', days === 1 ? '1 day' : `${days} days`, 'dim'));
-    tr.append(first, st, el('td', date(r.deadline), 'n'), el('td', `${amount(r.funds)} ${r.m.token ?? ''}`, 'n'), el('td', r.m.resolverIsAI ? 'AI' : 'Manual'));
+    tr.append(first, st, el('td', date(r.deadline), 'n'), el('td', `${amount(r.funds)} ${r.m.token ?? ''}`, 'n'), el('td', r.m.resolverIsAI == null ? 'Not recorded' : r.m.resolverIsAI ? 'AI' : 'Manual'));
     return tr;
   }));
   $('more').hidden = hit.length <= shown;

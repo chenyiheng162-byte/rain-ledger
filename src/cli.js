@@ -6,7 +6,8 @@ import { createRpc, snapshot, toCsv, toRows } from './index.js';
 
 const HELP = `rain-ledger <command>
 
-  snapshot [--out file.json] [--cache dir] [--rpc url] [--gateway url ...]   read chain and IPFS
+  snapshot [--out file.json] [--cache dir] [--rpc url] [--gateway url ...] [--rules-minutes n]
+                                                               read chain and IPFS
   overdue  --in file.json [--all]                              list questions past their deadline with no result
   csv      --in file.json [--out file.csv]                     export a snapshot
 `;
@@ -21,10 +22,12 @@ async function save(path, text) {
 async function main() {
   const { values: o, positionals: [cmd] } = parseArgs({
     allowPositionals: true,
-    options: { out: { type: 'string' }, in: { type: 'string' }, rpc: { type: 'string' }, cache: { type: 'string' }, gateway: { type: 'string', multiple: true }, all: { type: 'boolean' }, help: { type: 'boolean' } },
+    options: { out: { type: 'string' }, in: { type: 'string' }, rpc: { type: 'string' }, cache: { type: 'string' }, gateway: { type: 'string', multiple: true }, 'rules-minutes': { type: 'string' }, all: { type: 'boolean' }, help: { type: 'boolean' } },
   });
   if (o.help || !cmd) { process.stdout.write(HELP); return; }
   if (cmd === 'snapshot') {
+    const minutes = o['rules-minutes'] === undefined ? Infinity : Number(o['rules-minutes']);
+    if (!(minutes >= 0)) throw new Error('--rules-minutes must be a number of minutes');
     const file = o.cache && `${o.cache}/rules.json`;
     const cache = new Map(file ? Object.entries(JSON.parse(await readFile(file, 'utf8').catch(() => '{}'))) : []);
     // The first run reads about a thousand files from a rate-limited gateway, so keep progress on disk.
@@ -33,7 +36,7 @@ async function main() {
     const timer = setInterval(() => { saving = saving.then(keep); }, 15_000);
     let snap;
     try {
-      snap = await snapshot({ rpc: createRpc(o.rpc), gateways: o.gateway, cache, log: (s) => console.error(s) });
+      snap = await snapshot({ rpc: createRpc(o.rpc), gateways: o.gateway, cache, rulesBudgetMs: minutes * 60_000, log: (s) => console.error(s) });
     } finally {
       clearInterval(timer);
       await saving;
@@ -51,7 +54,7 @@ async function main() {
   for (const r of late) {
     const days = Math.floor((Date.parse(takenAt) / 1000 - r.deadline) / 86400);
     const text = r.public ? [r.question, r.optionText].filter(Boolean).join(' / ') : '(private)';
-    console.log(`${r.pool}  #${r.option ?? '-'}  ${String(days).padStart(4)}d late  ${r.funds} ${r.token ?? '?'}  ${r.resolverIsAI ? 'AI' : 'manual'}  ${JSON.stringify(text)}`);
+    console.log(`${r.pool}  #${r.option ?? '-'}  ${String(days).padStart(4)}d late  ${r.funds} ${r.token ?? '?'}  ${r.resolverIsAI === null ? '?' : r.resolverIsAI ? 'AI' : 'manual'}  ${JSON.stringify(text)}`);
   }
   console.log(`${late.length} overdue at ${takenAt}`);
 }

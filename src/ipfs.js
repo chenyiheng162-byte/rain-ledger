@@ -59,7 +59,7 @@ export function unixfsFile(block) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Fetch one CID, verify it and parse it. If every gateway fails and one said HTTP 429, wait and go round again. */
-export async function fetchRules(cid, { gateways, fetchImpl = fetch, timeoutMs = 30_000, retries = 5, wait = sleep } = {}) {
+export async function fetchRules(cid, { gateways, fetchImpl = fetch, timeoutMs = 30_000, retries = 5, wait = sleep, stopAt = Infinity } = {}) {
   if (!isCidV0(cid)) return { ok: false, reason: 'not-a-cid' };
   let reason = 'unreachable';
   for (let round = 0; ; round++) {
@@ -84,7 +84,7 @@ export async function fetchRules(cid, { gateways, fetchImpl = fetch, timeoutMs =
         reason = err.name === 'TimeoutError' ? 'timeout' : 'unreadable';
       }
     }
-    if (!limited || round >= retries) return { ok: false, reason };
+    if (!limited || round >= retries || Date.now() >= stopAt) return { ok: false, reason };
     await wait(1000 * 2 ** round);
   }
 }

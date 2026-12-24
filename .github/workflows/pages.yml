@@ -11,6 +11,7 @@ permissions:
   id-token: write
 concurrency:
   group: pages
+  cancel-in-progress: false
 jobs:
   publish:
     runs-on: ubuntu-latest
@@ -24,12 +25,19 @@ jobs:
         with:
           node-version: 24
       - run: npm test
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         with:
           path: .cache
-          key: rules-${{ github.run_id }}
+          key: rules-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: rules-
-      - run: node src/cli.js snapshot --cache .cache --out docs/snapshot.json
+      # Files that do not fit in the time budget are marked and picked up by the next run.
+      - run: node src/cli.js snapshot --cache .cache --rules-minutes 30 --out docs/snapshot.json
+        timeout-minutes: 45
+      - uses: actions/cache/save@v4
+        if: always() && hashFiles('.cache/rules.json') != ''
+        with:
+          path: .cache
+          key: rules-${{ github.run_id }}-${{ github.run_attempt }}
       - run: node src/cli.js csv --in docs/snapshot.json --out docs/snapshot.csv
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

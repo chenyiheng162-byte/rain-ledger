@@ -28,7 +28,7 @@ async function getLogs(rpc, filter, from, to, span) {
   return logs;
 }
 
-/** Read `views` for every row at one block. A row with a failed call gets `missing`. */
+/** Read `views` for every row at one block. A failed call gives `missing`, or null if the view is optional. */
 async function readViews(rpc, block, rows, views, callOf) {
   const calls = rows.flatMap((row) => views.map(([, selector]) => callOf(row, selector)));
   const words = [];
@@ -37,7 +37,7 @@ async function readViews(rpc, block, rows, views, callOf) {
   }
   return rows.map((_, i) => {
     const v = Object.fromEntries(views.map(([name, , type], j) => [name, decodeWord(words[i * views.length + j], type)]));
-    const missing = views.map(([n]) => n).filter((n) => v[n] === null);
+    const missing = views.filter(([n, , , optional]) => v[n] === null && !optional).map(([n]) => n);
     return missing.length ? { missing } : v;
   });
 }
@@ -108,13 +108,23 @@ async function findMarkets(rpc, gen, head, span) {
 /** Read every contract value of one factory's markets at a single block. */
 async function readState(rpc, gen, base, block, now) {
   const views = await readViews(rpc, block, base, gen.marketViews, (m, s) => ({ target: m.pool, data: s }));
+  // The earliest pools do not report decimals or a token symbol. Later pools with the same token do.
+  const decimals = new Map();
+  const symbols = new Map();
+  views.forEach((v, i) => {
+    if (v.missing) return;
+    if (v.baseTokenDecimals !== null) decimals.set(v.baseToken, v.baseTokenDecimals);
+    if (base[i].token) symbols.set(v.baseToken, base[i].token);
+  });
 
   const markets = base.map((m, i) => {
     const v = views[i];
     if (v.missing) return { ...m, questions: [], unreadable: v.missing };
+    const units = v.baseTokenDecimals ?? decimals.get(v.baseToken);
+    if (units === undefined) return { ...m, questions: [], unreadable: ['baseTokenDecimals'] };
     return {
-      ...m, public: v.isPublic, startTime: Number(v.startTime), endTime: Number(v.endTime), oracleEndTime: Number(v.oracleEndTime),
-      numberOfOptions: Number(v.numberOfOptions), tokenAddress: v.baseToken, decimals: tokenDecimals(v.baseTokenDecimals), resolverIsAI: v.resolverIsAI,
+      ...m, token: m.token ?? symbols.get(v.baseToken) ?? null, public: v.isPublic, startTime: Number(v.startTime), endTime: Number(v.endTime), oracleEndTime: Number(v.oracleEndTime),
+      numberOfOptions: Number(v.numberOfOptions), tokenAddress: v.baseToken, decimals: tokenDecimals(units), resolverIsAI: v.resolverIsAI,
       questions: gen.questionViews ? [] : [{
         option: null, endTime: v.endTime, finalized: v.poolFinalized, winner: v.winner, funds: v.allFunds,
         disputed: v.isDisputed, appealed: v.isAppealed, resolver: v.resolver,
@@ -163,7 +173,7 @@ async function readLatest(rpc, gen, base, now, attempts = 4) {
 
 export async function snapshot({
   rpc, gateways = DEFAULT_GATEWAYS, fetchImpl = fetch, now, generations = GENERATIONS,
-  span = 9_999_000, cache = new Map(), log = () => {},
+  span = 9_999_000, cache = new Map(), log = () => {}, rulesBudgetMs = Infinity,
 }) {
   const head = Number(await rpc('eth_blockNumber', []));
   const markets = [];
@@ -177,16 +187,21 @@ export async function snapshot({
     blocks[gen.generation] = read.block;
     takenAt = Math.max(takenAt, read.time);
   }
-  await mapLimit(markets, 3, async (m) => {
+  // Gateways are slow, so read the markets that still matter first: open ones, then the newest.
+  const open = (m) => m.questions.some((q) => isOpen(q.status));
+  const queue = [...markets].sort((a, b) => open(b) - open(a) || b.createdBlock - a.createdBlock);
+  const stopAt = Date.now() + rulesBudgetMs;
+  await mapLimit(queue, 3, async (m) => {
+    // The text of private markets is neither fetched nor linked, although the chain exposes its CID.
+    if (!m.public) { m.rules = m.unreadable ? 'market-unreadable' : 'private'; delete m.uri; return; }
     // A CID never changes, so rules that were verified once can be reused.
-    const r = cache.has(m.uri) ? { ok: true, rules: cache.get(m.uri) } : await fetchRules(m.uri, { gateways, fetchImpl });
+    const known = cache.has(m.uri);
+    if (!known && Date.now() >= stopAt) { m.rules = 'not-fetched-yet'; return; }
+    const r = known ? { ok: true, rules: cache.get(m.uri) } : await fetchRules(m.uri, { gateways, fetchImpl, stopAt });
     m.rules = r.ok ? 'verified' : r.reason;
     if (!r.ok) return;
     cache.set(m.uri, r.rules);
-    if (m.unreadable) return;
     m.flags = checkRules(r.rules, m);
-    // Private markets are readable on IPFS, but this tool does not republish their text.
-    if (!m.public) return;
     m.question = String(r.rules.question ?? '');
     m.options = (Array.isArray(r.rules.options) ? r.rules.options : []).map(String);
     m.description = String(r.rules.poolDescription ?? '');
@@ -209,6 +224,7 @@ export function summarize(markets) {
     markets: tally(markets.map((m) => `generation ${m.generation}`)),
     questions: questions.length,
     status: tally(questions.map((q) => q.status)),
+    marketsPublic: markets.filter((m) => m.public).length,
     overduePublic: markets.filter((m) => m.public).flatMap((m) => m.questions).filter((q) => q.status === 'overdue').length,
     rules: tally(markets.map((m) => m.rules)),
     flags: tally(markets.flatMap((m) => m.flags ?? [])),
