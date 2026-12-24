@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rain ledger: which markets are waiting for a result</title>
+<meta name="description" content="Every market on the Rain prediction market protocol, its published rules and its resolution state, read from Arbitrum and IPFS.">
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:light dark;--bg:#f7f8f7;--ink:#17201d;--dim:#5c6964;--line:#d5dcd8;--card:#fff;--late:#a3341c;--ok:#1d6b4f;--link:#175c86}
+@media (prefers-color-scheme:dark){:root{--bg:#121715;--ink:#e6ebe8;--dim:#9aa8a2;--line:#2d3733;--card:#1a211e;--late:#f0937c;--ok:#7fcfae;--link:#86c3ea}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:1080px;margin:0 auto;padding:32px 16px 64px}
+h1{font-size:1.75rem;line-height:1.2;margin:0 0 8px;text-wrap:balance}
+p{max-width:70ch;margin:0 0 16px}
+a{color:var(--link)}
+.dim{color:var(--dim)}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);margin:24px 0}
+dl div{background:var(--card);padding:12px 14px}
+dt{color:var(--dim);font-size:.875rem}
+dd{margin:0;font-size:1.5rem;font-variant-numeric:tabular-nums}
+form{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin:0 0 12px}
+label{display:grid;gap:4px;font-size:.875rem;color:var(--dim)}
+input,select,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:4px;padding:8px 10px;min-height:44px}
+input{width:min(20rem,85vw)}
+:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+.scroll{overflow-x:auto;border:1px solid var(--line);background:var(--card)}
+table{border-collapse:collapse;width:100%;min-width:760px;font-size:.9375rem}
+th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{font-weight:600;color:var(--dim);font-size:.875rem;white-space:nowrap}
+td.n{white-space:nowrap;font-variant-numeric:tabular-nums}
+.overdue{color:var(--late);font-weight:600}.resolved{color:var(--ok)}
+summary{cursor:pointer}
+details p{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0;font-size:.875rem}
+#more{margin-top:12px}
+</style>
+</head>
+<body>
+<main>
+<h1>Which Rain markets are still waiting for a result?</h1>
+<p>Rain is a prediction market protocol on Arbitrum. This page reads every market from its two latest factory contracts, fetches the published rules from IPFS and checks their hash. Nothing here comes from Rain's own API.</p>
+<p class="dim" id="when" role="status">Loading the snapshot…</p>
+<dl id="stats"></dl>
+<form id="f">
+<label>Status<select id="status"></select></label>
+<label>Search<input id="q" type="search" autocomplete="off" placeholder="Question, option or address"></label>
+</form>
+<p class="dim" id="count" role="status"></p>
+<div class="scroll" tabindex="0" role="region" aria-label="Questions"><table>
+<thead><tr><th scope="col">Question</th><th scope="col">Status</th><th scope="col">Result due (UTC)</th><th scope="col">Funds</th><th scope="col">Resolver</th></tr></thead>
+<tbody id="rows"></tbody></table></div>
+<button id="more" type="button" hidden>Show 100 more</button>
+<h2>How to read this</h2>
+<p>A market can hold several questions, and each gets its own result. “Overdue” means the end time plus the market's own result window has passed and the contract still has no winner. It does not say who is at fault, and some questions name a later date than the contract's end time, so a missing result can be right. “Funds” is the amount the contract records for that question. The USD₮0 total above is the actual token balance of markets with an open question. After a question closes, its due time is counted from the closing time.</p>
+<p>Private markets are counted, but their text is not shown. Independent project, not run by Rain. No trading, no wallet, no advice.</p>
+<p><a href="snapshot.json">Snapshot (JSON)</a> · <a href="snapshot.csv">Snapshot (CSV)</a> · <a href="https://github.com/chenyiheng162-byte/rain-ledger">Source</a></p>
+</main>
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+const names = { overdue: 'Overdue', 'awaiting-result': 'Awaiting result', trading: 'Trading', resolved: 'Resolved', 'resolved-after-dispute': 'Resolved after dispute', 'resolved-after-appeal': 'Resolved after appeal', 'finalized-without-winner': 'Finalized without a winner' };
+const flagText = { 'end-time-differs': 'The end time in the published rules differs from the contract.', 'option-count-differs': 'The published options do not match the number in the contract.', 'almost-no-rules-text': 'The published rules are shorter than 40 characters.' };
+const date = (s) => new Date(s * 1000).toISOString().slice(0, 16).replace('T', ' ');
+const amount = (s) => Number(s).toLocaleString('en-US', { maximumFractionDigits: 2 });
+let rows = [], shown = 100;
+
+function render() {
+  const status = $('status').value, q = $('q').value.trim().toLowerCase();
+  const hit = rows.filter((r) => (!status || r.status === status) && (!q || r.text.includes(q)));
+  $('count').textContent = `${hit.length} of ${rows.length} public questions`;
+  $('rows').replaceChildren(...hit.slice(0, shown).map((r) => {
+    const tr = el('tr'), first = el('td'), d = el('details');
+    d.append(el('summary', r.title));
+    if (r.option) first.append(el('div', `Option ${r.option}: ${r.optionText}`, 'dim'));
+    for (const f of r.m.flags ?? []) d.append(el('p', flagText[f] ?? f));
+    d.append(el('p', r.m.rules === 'verified' ? r.m.description || 'No rules text was published.' : `Rules could not be verified (${r.m.rules}).`));
+    const a = el('a', r.m.pool); a.href = `https://arbiscan.io/address/${r.m.pool}`; d.append(a);
+    first.prepend(d);
+    const days = Math.floor((taken - r.deadline) / 86400);
+    const st = el('td', names[r.status] ?? r.status, r.status.startsWith('resolved') ? 'resolved' : r.status);
+    if (r.status === 'overdue') st.append(el('div', days === 1 ? '1 day' : `${days} days`, 'dim'));
+    tr.append(first, st, el('td', date(r.deadline), 'n'), el('td', `${amount(r.funds)} ${r.m.token ?? ''}`, 'n'), el('td', r.m.resolverIsAI ? 'AI' : 'Manual'));
+    return tr;
+  }));
+  $('more').hidden = hit.length <= shown;
+}
+let taken = 0;
+try {
+  const res = await fetch('snapshot.json');
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const snap = await res.json();
+  taken = Date.parse(snap.takenAt) / 1000;
+  rows = snap.markets.filter((m) => m.public).flatMap((m) => m.questions.map((q) => {
+    const optionText = q.option ? m.options?.[q.option - 1] ?? '' : '';
+    const title = m.question || 'Rules not available';
+    return { ...q, m, title, optionText, text: `${title} ${optionText} ${m.pool}`.toLowerCase() };
+  })).sort((a, b) => b.deadline - a.deadline);
+  $('when').textContent = `Read at ${snap.takenAt.slice(0, 16).replace('T', ' ')} UTC, Arbitrum block ${Math.max(...Object.values(snap.blocks)).toLocaleString('en-US')}.`;
+  const count = (s) => rows.filter((r) => r.status === s).length;
+  for (const [k, v] of [['Markets, private included', snap.markets.length], ['Public questions', rows.length], ['Trading now', count('trading')], ['Overdue', count('overdue')], ['Went to dispute', rows.filter((r) => r.disputed).length],
+    ['USD₮0 in unfinished markets', Math.round(snap.markets.filter((m) => m.token === 'USD₮0' && m.questions.some((q) => ['trading', 'awaiting-result', 'overdue'].includes(q.status))).reduce((a, m) => a + Number(m.balance ?? 0), 0))]]) {
+    const d = el('div'); d.append(el('dt', k), el('dd', v.toLocaleString('en-US'))); $('stats').append(d);
+  }
+  $('status').append(new Option('All', ''), ...Object.keys(names).filter(count).map((s) => new Option(`${names[s]} (${count(s)})`, s)));
+  if (count('overdue')) $('status').value = 'overdue';
+  render();
+} catch (err) {
+  $('when').textContent = `The snapshot could not be loaded (${err.message}). Reload the page to try again.`;
+}
+$('f').addEventListener('submit', (e) => e.preventDefault());
+$('f').addEventListener('input', () => { shown = 100; render(); });
+$('more').addEventListener('click', () => { shown += 100; render(); });
+</script>
+</body>
+</html>

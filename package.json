@@ -1,0 +1,11 @@
+{
+  "name": "rain-ledger",
+  "version": "0.1.0",
+  "description": "Read every Rain market, its rules and its resolution state straight from Arbitrum and IPFS. No API key, no subgraph, no dependencies.",
+  "type": "module",
+  "license": "MIT",
+  "bin": { "rain-ledger": "src/cli.js" },
+  "exports": "./src/index.js",
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node --test test/ledger.test.js", "snapshot": "node src/cli.js snapshot --out docs/snapshot.json" }
+}
