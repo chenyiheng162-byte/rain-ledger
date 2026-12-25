@@ -44,7 +44,8 @@ details p{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0;font-size:.87
 <dl id="stats"></dl>
 <form id="f">
 <label>Status<select id="status"></select></label>
-<label>Search<input id="q" type="search" autocomplete="off" placeholder="Question, option or address"></label>
+<label>Factory<select id="gen"><option value="">All three</option><option value="3">Third (live app)</option><option value="2">Second</option><option value="1">First</option></select></label>
+<label>Search<input id="q" type="search" autocomplete="off" placeholder="Question, market or creator address"></label>
 </form>
 <p class="dim" id="count" role="status"></p>
 <div class="scroll" tabindex="0" role="region" aria-label="Questions"><table>
@@ -53,6 +54,7 @@ details p{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0;font-size:.87
 <button id="more" type="button" hidden>Show 100 more</button>
 <h2>How to read this</h2>
 <p>A market can hold several questions, and each gets its own result. “Overdue” means the end time plus the market's own result window has passed and the contract still has no winner. It does not say who is at fault, and some questions name a later date than the contract's end time, so a missing result can be right. “Funds” is the amount the contract records for that question. The USD₮0 total above is the actual token balance of markets with an open question. After a question closes, its due time is counted from the closing time.</p>
+<p>To see only your own markets, paste your creator address into Search.</p>
 <p>Private markets are counted, but their text is not shown. Independent project, not run by Rain. No trading, no wallet, no advice.</p>
 <p><a href="snapshot.json">Snapshot (JSON)</a> · <a href="snapshot.csv">Snapshot (CSV)</a> · <a href="https://github.com/chenyiheng162-byte/rain-ledger">Source</a></p>
 </main>
@@ -66,8 +68,8 @@ const amount = (s) => Number(s).toLocaleString('en-US', { maximumFractionDigits:
 let rows = [], shown = 100;
 
 function render() {
-  const status = $('status').value, q = $('q').value.trim().toLowerCase();
-  const hit = rows.filter((r) => (!status || r.status === status) && (!q || r.text.includes(q)));
+  const status = $('status').value, gen = $('gen').value, q = $('q').value.trim().toLowerCase();
+  const hit = rows.filter((r) => (!status || r.status === status) && (!gen || r.m.generation === Number(gen)) && (!q || r.text.includes(q)));
   $('count').textContent = `${hit.length} of ${rows.length} public questions`;
   $('rows').replaceChildren(...hit.slice(0, shown).map((r) => {
     const tr = el('tr'), first = el('td'), d = el('details');
@@ -75,7 +77,7 @@ function render() {
     if (r.option) first.append(el('div', `Option ${r.option}: ${r.optionText}`, 'dim'));
     for (const f of r.m.flags ?? []) d.append(el('p', flagText[f] ?? f));
     d.append(el('p', r.m.rules === 'verified' ? r.m.description || 'No rules text was published.' : r.m.rules === 'not-fetched-yet' ? 'Rules not fetched yet. The next daily run continues.' : `Rules could not be verified (${r.m.rules}).`));
-    const a = el('a', r.m.pool); a.href = `https://arbiscan.io/address/${r.m.pool}`; d.append(a);
+    const a = el('a', r.m.pool); a.href = `https://arbiscan.io/address/${r.m.pool}`; d.append(a, el('p', `Created by ${r.m.creator}`));
     first.prepend(d);
     const days = Math.floor((taken - r.deadline) / 86400);
     const st = el('td', names[r.status] ?? r.status, r.status.startsWith('resolved') ? 'resolved' : r.status);
@@ -94,7 +96,7 @@ try {
   rows = snap.markets.filter((m) => m.public).flatMap((m) => m.questions.map((q) => {
     const optionText = q.option ? m.options?.[q.option - 1] ?? '' : '';
     const title = m.question || 'Rules not available';
-    return { ...q, m, title, optionText, text: `${title} ${optionText} ${m.pool}`.toLowerCase() };
+    return { ...q, m, title, optionText, text: `${title} ${optionText} ${m.pool} ${m.creator}`.toLowerCase() };
   })).sort((a, b) => b.deadline - a.deadline);
   $('when').textContent = `Read at ${snap.takenAt.slice(0, 16).replace('T', ' ')} UTC, Arbitrum block ${Math.max(...Object.values(snap.blocks)).toLocaleString('en-US')}.`;
   const count = (s) => rows.filter((r) => r.status === s).length;
