@@ -10,6 +10,10 @@ jobs:
   compare:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # The SDK tries this node first. Arbitrum's own public node accepts wide eth_getLogs ranges;
+    # most nodes in the SDK's default list stop at 50 to 10,000 blocks, too few for the new factory.
+    env:
+      ARBITRUM_RPC: https://arb1.arbitrum.io/rpc
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
