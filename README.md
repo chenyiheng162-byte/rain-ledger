@@ -8,7 +8,7 @@ Page: https://chenyiheng162-byte.github.io/rain-ledger/
 
 I found no public list of the Rain markets that are still waiting for a result. Two things also make its data easy to miss:
 
-- The live app creates markets from factory `0x38B3Ba1ee001E6785224E31b3031ae96CA06C677`, whose contracts differ from the older ones: each option of a market gets its own Yes/No result. The newer [`rain-sdk-v2`](https://www.npmjs.com/package/rain-sdk-v2) package uses this factory. The older `@buidlrrr/rain-sdk` 2.0.0 still uses `0xA8640B62D755e42C9ed6A86d0fc65CE09e31F264`, is not marked deprecated on npm, and is the package named in the [SDK guide in rain1-labs/docs](https://github.com/rain1-labs/docs/blob/main/For-Developers/Rain-Builders.mdx) (checked 25 December 2026). If you are building on Rain, check which one you installed.
+- The live app creates markets from factory `0x38B3Ba1ee001E6785224E31b3031ae96CA06C677`, whose contracts differ from the older ones: each option of a market gets its own Yes/No result. The newer [`rain-sdk-v2`](https://www.npmjs.com/package/rain-sdk-v2) package uses this factory. The older `@buidlrrr/rain-sdk` 2.0.0 still uses `0xA8640B62D755e42C9ed6A86d0fc65CE09e31F264`, is not marked deprecated on npm, and is still linked from the [SDK guide in rain1-labs/docs](https://github.com/rain1-labs/docs/blob/main/For-Developers/Rain-Builders.mdx) (checked 25 December 2026). If you are building on Rain, check which one you installed.
 - DefiLlama's `rain-one` adapter does not list the newer factory either. [defillama/index.js](defillama/index.js) is a proposed fix.
 
 rain-ledger reads all three factories.
@@ -25,7 +25,7 @@ Read between blocks 536,192,530 and 536,193,396.
 | Public questions past the result deadline with no winner | 83 | 35 | 101 | 219 |
 | USD₮0 held by markets with an open question | 8,506 | 668 | 148,653 | 157,827 |
 
-The overdue questions are mostly old and small: 210 of the 219 are more than 30 days late, and together they record about 7,667 USD₮0 and 11,124 RAIN. Checked against Rain's public API on 25 December: 30 of the 101 third-factory ones are in markets it still lists (status `Pending_Finalization`); the other 71, and everything on the first two factories, are in markets it does not list.
+The overdue questions are mostly old and small: 210 of the 219 are more than 30 days late, and together they record about 7,667 USD₮0 and 11,124 RAIN. Checked against Rain's public API on 25 December: 30 of the 101 third-factory ones are in 8 markets it still lists (28 questions in 6 markets shown as `Live`, 2 questions in 2 markets as `Pending_Finalization`); the other 71, and everything on the first two factories, are in markets it does not list.
 
 Two checks against other sources:
 
