@@ -25,9 +25,16 @@ async function getOpenPoolsV3(api, block) {
   return [...new Set(calls.filter((_, i) => !finalized[i]).map(i => i.target))]
 }
 
-// [baseToken, pool] for every market that has not been finalized yet
+// tvl and staking run side by side on the same block and need the same list, so read it once.
+// Reading it twice doubles the log requests and public nodes answer 429.
+const openPoolTokens = {}
 async function getOpenPoolTokens(api) {
   const block = await api.getBlock()
+  return openPoolTokens[block] ??= readOpenPoolTokens(api, block)
+}
+
+// [baseToken, pool] for every market that has not been finalized yet
+async function readOpenPoolTokens(api, block) {
   const pools = []
   for (const { target, fromBlock } of FACTORIES) {
     if (block < fromBlock) continue
