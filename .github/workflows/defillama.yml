@@ -39,6 +39,8 @@ jobs:
         run: |
           cp ../defillama/index.js projects/rain-one/index.js
           node test.js projects/rain-one/index.js | tee ../after.txt
+          # test.js exits 0 even when one of the chains or components failed.
+          if grep -q 'Error pulling' ../after.txt; then echo 'a component failed'; exit 1; fi
       - name: Summary
         run: |
           for f in before after; do
