@@ -30,6 +30,7 @@ The overdue questions are mostly old and small: 210 of the 219 are more than 30 
 Two checks against other sources:
 
 - **DefiLlama** showed a TVL of $9,164 the same day. The first two factories hold 9,174 USD₮0 here, so the difference to the total is the third factory.
+- **DefiLlama's adapter test**, run on 25 December in this repository's `defillama` workflow, gave a TVL of 9.17 thousand USD with their current file and 157.72 thousand with [defillama/index.js](defillama/index.js).
 - **Rain's own API** listed 474 public markets, all from the third factory. All were found on chain, and the result matched for every option (1,627 of 1,627, of which 1,463 have a winner and the rest have none yet).
 
 ## Use
